@@ -144,7 +144,7 @@ services:
           cpus: '1.0'
 
   n8n:
-    image: n8nio/n8n:2.13.4
+    image: n8nio/n8n:3.6.8
     pull_policy: if_not_present
     container_name: ai-ops-n8n
     ports:
