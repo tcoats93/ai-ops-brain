@@ -1,0 +1,41 @@
+model_list:
+  # Default: local model through Ollama on the host. No API key, no cost, data stays on the PC.
+  - model_name: local-llama
+    litellm_params:
+      model: ollama_chat/llama3.1:8b
+      api_base: os.environ/OLLAMA_API_BASE
+      temperature: 0.3
+  # Larger local model: better citations, needs ~17 GB of VRAM (tested on an RTX 3090)
+  - model_name: local-qwen
+    litellm_params:
+      model: ollama_chat/qwen3.8:27b
+      api_base: os.environ/OLLAMA_API_BASE
+      temperature: 0.3
+      timeout: 300  # 27B on one GPU can take more than the 60 s default
+  # Optional: cloud model. Only used if ANTHROPIC_API_KEY is set and AIOPS_BASE_MODEL=claude-sonnet.
+  - model_name: claude-sonnet
+    litellm_params:
+      model: anthropic/claude-sonnet-4-6
+      api_key: os.environ/ANTHROPIC_API_KEY
+      max_tokens: 4096
+      temperature: 0.3
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  max_budget: 10.0
+  budget_duration: "30d"
+
+litellm_settings:
+  max_parallel_requests: 5
+  request_timeout: 60
+  # PII detection + audit logging callback.
+  # PII scanning is handled directly by pii_filter.py via Presidio REST API
+  # calls in the async_pre_call_hook — NOT via LiteLLM's guardrail pipeline.
+  # Reason: LiteLLM's guardrail pipeline buffers entire streaming responses,
+  # killing token-by-token streaming. The callback approach preserves streaming
+  # while maintaining identical PII protection (same 7 entity types, same
+  # score thresholds, same Presidio NLP engine).
+  callbacks:
+    - pii_filter.proxy_handler_instance
+  # Phase 1: Add Langfuse callback for observability
+  # success_callback: ["langfuse"]

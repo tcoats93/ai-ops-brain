@@ -1,0 +1,17 @@
+line-length = 120
+target-version = "py310"
+
+[lint]
+select = ["E", "F", "W", "I", "S", "B", "UP"]
+# E=pycodestyle, F=pyflakes, W=warnings, I=isort, S=bandit security, B=bugbear, UP=pyupgrade
+
+[lint.per-file-ignores]
+"tests/*" = ["S101"]
+# Demo admin login for a localhost-only stack; overridable by env. Requests go to 127.0.0.1 only.
+"engine/setup-demo.py" = ["S105", "S310", "E501", "S110"]
+"engine/upload-new-files.py" = ["S105", "S310", "E501"]
+# Load generator: random picks are test inputs, the SQL string is an injection payload on purpose.
+"testing/demo-check.py" = ["S310"]
+# Data file: long lines are ticket text
+"tools/gen_dataset.py" = ["E501"]
+"testing/stress-test.py" = ["S311", "S608", "S607", "E501", "S310"]

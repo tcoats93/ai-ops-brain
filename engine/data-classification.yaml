@@ -1,0 +1,51 @@
+# Data Classification Policy — AI Ops Brain MVP
+# Defines what data can leave the machine and what stays local.
+# Mounted into LiteLLM container at /app/data-classification.yaml
+# Production: LiteLLM reads this to route local-only vs cloud-allowed requests.
+# MVP: Demonstrates the classification architecture.
+
+classifications:
+  LOCAL_ONLY:
+    description: "Never leaves the machine. Local model only."
+    routing: "local"
+    data_types:
+      - active_directory_data
+      - employee_records
+      - firewall_rules
+      - internal_ip_schemes
+      - credential_data
+    examples:
+      - "AD user/group lookups"
+      - "Employee contact info or HR data"
+      - "Firewall ACL rules and network topology"
+      - "Internal subnet maps (10.x, 172.x, 192.168.x)"
+      - "API keys, passwords, service account credentials"
+    enforcement: "Must be routed to local model (Phase 2+). PII filter blocks as fallback."
+
+  SANITIZED_OK:
+    description: "Can go to Claude API after PII filter runs."
+    routing: "cloud_after_pii_filter"
+    data_types:
+      - ticket_summaries
+      - runbook_procedures
+      - system_documentation
+      - knowledge_articles
+    examples:
+      - "Help desk ticket descriptions (after PII redaction)"
+      - "Standard operating procedures"
+      - "System architecture docs (no internal IPs)"
+      - "KB articles for troubleshooting"
+    enforcement: "PII filter must run before API call. All PII redacted. Logged to audit."
+
+  PUBLIC:
+    description: "No restrictions."
+    routing: "cloud_direct"
+    data_types:
+      - general_it_questions
+      - public_documentation
+      - best_practice_research
+    examples:
+      - "How do I configure DKIM for Exchange Online?"
+      - "What are NIST 800-53 controls for access management?"
+      - "Best practices for Windows Server 2025 hardening"
+    enforcement: "No filtering required. Still logged to audit for cost tracking."

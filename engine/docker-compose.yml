@@ -1,0 +1,207 @@
+# AI Ops Brain — Docker Compose (Authoritative)
+# SECURITY: LiteLLM pinned to v1.82.3-stable.patch.2 — v1.82.7/v1.82.8 compromised (supply chain attack March 24, 2026)
+# All images pinned to specific versions. Never use rolling tags (:latest, :main, :main-latest).
+# Presidio images pinned to v2.2.362 (analyzer + anonymizer). spaCy en_core_web_lg model baked into analyzer image.
+
+services:
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.8.12
+    pull_policy: if_not_present
+    container_name: ai-ops-open-webui
+    ports:
+      - "127.0.0.1:3000:8080"
+    volumes:
+      - open-webui-data:/app/backend/data
+      - ./setup-demo.py:/app/setup-demo.py:ro
+      - ./upload-new-files.py:/app/upload-new-files.py:ro
+      - ./test-data:/app/test-data:ro
+      - ../testing:/app/testing:ro
+      - ./logs:/app/litellm-logs:ro
+    environment:
+      - OPENAI_API_BASE_URL=http://litellm:4000/v1
+      - OPENAI_API_KEY=${LITELLM_MASTER_KEY}
+      - WEBUI_NAME=AI Ops Brain
+      - ENABLE_RAG_WEB_SEARCH=false
+      - ENABLE_PERSISTENT_CONFIG=false
+      - DEFAULT_MODELS=it-ops-brain
+      - AIOPS_BASE_MODEL=${AIOPS_BASE_MODEL:-local-llama}
+      - SENTENCE_TRANSFORMERS_HOME=/app/backend/data/models
+      # UX: Welcome banner and starter prompts
+      - WEBUI_BANNERS=[{"id":"welcome","type":"info","title":"Welcome to AI Ops Brain","content":"Your IT operations intelligence assistant. Ask about recent incidents, server health, runbook procedures, or alert analysis.","dismissible":true,"timestamp":0}]
+      - DEFAULT_PROMPT_SUGGESTIONS=[{"title":["What incidents have affected","NW-BKP01 in the last 30 days?"],"content":"What incidents have affected NW-BKP01 in the last 30 days? Include ticket numbers, root causes, and resolution status."},{"title":["Show me the runbook for","handling high CPU alerts"],"content":"Show me the runbook procedure for handling sustained high CPU alerts on production servers. What are the step-by-step actions?"},{"title":["Are there any recurring patterns","across recent IT tickets?"],"content":"Analyze recent IT tickets for recurring patterns. Are there any systems showing repeated failures or trending issues? What correlations do you see?"},{"title":["What FortiGate VPN issues","have we dealt with recently?"],"content":"What FortiClient VPN issues have we dealt with recently? Show me the tickets, root causes, and what was done to fix them."}]
+      # Embeddings run on the host's Ollama, so no model download from the internet is needed
+      - RAG_EMBEDDING_ENGINE=ollama
+      - RAG_EMBEDDING_MODEL=nomic-embed-text
+      - RAG_OLLAMA_BASE_URL=${OLLAMA_API_BASE:-http://host.docker.internal:11434}
+      - ENABLE_OLLAMA_API=false
+      # RAG tuning
+      - RAG_TOP_K=8
+      - CHUNK_SIZE=1500
+      - CHUNK_OVERLAP=200
+      - ENABLE_RAG_HYBRID_SEARCH=true
+      - RAG_HYBRID_BM25_WEIGHT=0.3
+      - ENABLE_MARKDOWN_HEADER_TEXT_SPLITTER=true
+      - RAG_SYSTEM_CONTEXT=true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      litellm:
+        condition: service_healthy
+    networks:
+      - ai-ops-net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 3G
+          cpus: '1.0'
+
+  presidio-analyzer:
+    image: mcr.microsoft.com/presidio-analyzer:2.2.362
+    pull_policy: if_not_present
+    container_name: ai-ops-presidio-analyzer
+    ports:
+      - "127.0.0.1:5002:5002"
+    environment:
+      - PORT=5002
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    networks:
+      - ai-ops-net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '0.5'
+
+  presidio-anonymizer:
+    image: mcr.microsoft.com/presidio-anonymizer:2.2.362
+    pull_policy: if_not_present
+    container_name: ai-ops-presidio-anonymizer
+    ports:
+      - "127.0.0.1:5001:5001"
+    environment:
+      - PORT=5001
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    networks:
+      - ai-ops-net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.25'
+
+  litellm:
+    image: ghcr.io/berriai/litellm:v1.82.3-stable.patch.2
+    pull_policy: if_not_present
+    container_name: ai-ops-litellm
+    ports:
+      - "127.0.0.1:4000:4000"
+    volumes:
+      - ./litellm-config.yaml:/app/config.yaml
+      - ./pii_filter.py:/app/pii_filter.py:ro
+      - ./pii_regex.py:/app/pii_regex.py:ro
+      - ./data-classification.yaml:/app/data-classification.yaml
+      - ./logs:/app/logs
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - OLLAMA_API_BASE=${OLLAMA_API_BASE:-http://host.docker.internal:11434}
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
+      - PRESIDIO_ANALYZER_API_BASE=http://presidio-analyzer:5002
+      - PRESIDIO_ANONYMIZER_API_BASE=http://presidio-anonymizer:5001
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      presidio-analyzer:
+        condition: service_healthy
+      presidio-anonymizer:
+        condition: service_healthy
+    networks:
+      - ai-ops-net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '1.0'
+
+  n8n:
+    image: n8nio/n8n:2.13.4
+    pull_policy: if_not_present
+    container_name: ai-ops-n8n
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n-data:/data
+      - ./logs:/app/logs
+    environment:
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
+      - WEBHOOK_URL=http://localhost:5678/
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:5678/healthz/readiness || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+      - ai-ops-net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '1.0'
+
+  qdrant:
+    image: qdrant/qdrant:v1.17.1
+    pull_policy: if_not_present
+    container_name: ai-ops-qdrant
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      # NOTE: Qdrant image has NO wget, curl, or netcat (removed for security — GitHub #3491, #4250).
+      # Process-level check via procfs. HTTP endpoint verified separately by demo-tools.bat pre-flight.
+      test: ["CMD-SHELL", "test -f /proc/1/cmdline"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - ai-ops-net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.25'
+
+volumes:
+  open-webui-data:
+    name: ai-ops-brain-owui-data
+  n8n-data:
+  qdrant-data:
+
+networks:
+  ai-ops-net:
+    driver: bridge

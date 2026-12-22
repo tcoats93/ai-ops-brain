@@ -1,0 +1,26 @@
+version: 2
+updates:
+  # Check for updates to Python packages (pip)
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+
+  # Check for updates to Docker images in docker-compose.yml
+  - package-ecosystem: "docker-compose"
+    directory: "/engine"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    ignore:
+      # LiteLLM is pinned on purpose (supply-chain compromises in 2026). Upgrade by hand after review.
+      - dependency-name: "berriai/litellm"
+      - dependency-name: "ghcr.io/berriai/litellm"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

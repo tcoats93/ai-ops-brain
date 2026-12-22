@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Ops Brain - Alert Simulator</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: Calibri, 'Segoe UI', sans-serif;
+            background: #F5F7FA;
+            color: #1A1A2E;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 20px;
+        }
+        .header { text-align: center; margin-bottom: 24px; }
+        .header h1 { font-size: 24px; color: #1E2761; font-weight: 700; }
+        .header p { font-size: 14px; color: #6B7280; margin-top: 6px; }
+
+        /* Connection badge */
+        .conn-badge {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 4px 14px; border-radius: 20px;
+            font-size: 12px; font-weight: 600; margin-top: 12px;
+        }
+        .conn-badge .dot {
+            width: 8px; height: 8px; border-radius: 50%;
+        }
+        .conn-badge.ok { background: #D1FAE5; color: #065F46; }
+        .conn-badge.ok .dot { background: #10B981; }
+        .conn-badge.err { background: #FEE2E2; color: #991B1B; }
+        .conn-badge.err .dot { background: #EF4444; }
+        .conn-badge.wait { background: #FEF3C7; color: #92400E; }
+        .conn-badge.wait .dot { background: #F59E0B; animation: blink 1s infinite; }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; } 50% { opacity: 0.3; }
+        }
+        @keyframes glow-green {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0.4); }
+            50% { box-shadow: 0 0 0 8px rgba(16,185,129,0); }
+        }
+        @keyframes glow-red {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.4); }
+            50% { box-shadow: 0 0 0 8px rgba(239,68,68,0); }
+        }
+
+        /* Card */
+        .card {
+            background: white; border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            padding: 28px; width: 100%; max-width: 540px;
+            margin-bottom: 20px;
+        }
+        .card h2 {
+            font-size: 16px; color: #1E2761;
+            margin-bottom: 16px; font-weight: 600;
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex; gap: 0; margin-bottom: 20px;
+            border: 2px solid #E5E7EB; border-radius: 6px; overflow: hidden;
+        }
+        .tab {
+            flex: 1; padding: 10px; text-align: center;
+            font-size: 13px; font-weight: 600; cursor: pointer;
+            background: white; color: #6B7280; transition: all 0.15s;
+            border: none;
+        }
+        .tab.active { background: #1E2761; color: white; }
+        .tab:hover:not(.active) { background: #F0F4FF; }
+
+        /* Alert options */
+        .alert-option {
+            display: flex; align-items: center;
+            padding: 12px 16px; border: 2px solid #E5E7EB;
+            border-radius: 6px; margin-bottom: 10px;
+            cursor: pointer; transition: all 0.15s;
+        }
+        .alert-option:hover { border-color: #2B5FBF; background: #F0F4FF; }
+        .alert-option.selected { border-color: #2B5FBF; background: #E8F0FF; }
+        .alert-option .icon {
+            width: 36px; height: 36px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 18px; margin-right: 14px; flex-shrink: 0;
+        }
+        .icon-critical { background: #FEE2E2; }
+        .icon-warning { background: #FEF3C7; }
+        .icon-info { background: #DBEAFE; }
+        .alert-option .label { font-size: 14px; font-weight: 600; color: #1E2761; }
+        .alert-option .desc { font-size: 12px; color: #6B7280; margin-top: 2px; }
+
+        /* Buttons */
+        .btn {
+            width: 100%; padding: 14px; font-size: 15px; font-weight: 700;
+            color: white; border: none; border-radius: 6px;
+            cursor: pointer; transition: all 0.15s; margin-top: 8px;
+        }
+        .btn:active:not(:disabled) { transform: scale(0.98); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-send { background: #2B5FBF; }
+        .btn-send:hover:not(:disabled) { background: #1E4A9E; }
+        .btn-monitor { background: #059669; }
+        .btn-monitor:hover:not(:disabled) { background: #047857; }
+        .btn-monitor.armed {
+            background: #059669;
+            animation: glow-green 2s infinite;
+        }
+
+        /* Monitor status */
+        .monitor-info {
+            text-align: center; padding: 16px 0;
+            font-size: 14px; color: #6B7280; line-height: 1.6;
+        }
+        .monitor-active {
+            display: none; text-align: center; padding: 20px 0;
+        }
+        .monitor-active.show { display: block; }
+        .pulse-dot {
+            display: inline-block; width: 12px; height: 12px;
+            border-radius: 50%; background: #10B981;
+            animation: blink 1.5s infinite; vertical-align: middle;
+            margin-right: 8px;
+        }
+        .pulse-dot.alert { background: #EF4444; }
+        .monitor-label { font-size: 15px; font-weight: 600; color: #065F46; }
+        .monitor-sub { font-size: 13px; color: #6B7280; margin-top: 6px; }
+
+        /* Result */
+        .result {
+            margin-top: 20px; padding: 16px; border-radius: 6px;
+            font-size: 13px; display: none; line-height: 1.5;
+        }
+        .result.success { display: block; background: #F0FDF4; border: 1px solid #86EFAC; color: #166534; }
+        .result.error { display: block; background: #FEF2F2; border: 1px solid #FCA5A5; color: #991B1B; }
+        .result.working { display: block; background: #EFF6FF; border: 1px solid #93C5FD; color: #1E40AF; }
+        .result a.view-link {
+            display: inline-block; margin-top: 12px; padding: 10px 24px;
+            background: #2B5FBF; color: white; text-decoration: none;
+            border-radius: 6px; font-weight: 600; font-size: 14px;
+            font-family: Calibri, 'Segoe UI', sans-serif;
+            transition: background 0.15s;
+        }
+        .result a.view-link:hover { background: #1E4A9E; }
+
+        /* Progress steps */
+        .steps { margin-top: 10px; font-family: Consolas, 'Courier New', monospace; font-size: 12px; }
+        .steps .step { padding: 2px 0; }
+        .steps .step.done { color: #166534; }
+        .steps .step.active { color: #1E40AF; }
+        .steps .step.fail { color: #991B1B; }
+
+        /* Footer */
+        .footer {
+            font-size: 12px; color: #9CA3AF;
+            text-align: center; margin-top: 8px;
+        }
+        .footer a { color: #2B5FBF; text-decoration: none; }
+        .footer a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>AI Ops Brain - Alert Simulator</h1>
+        <p>Simulate monitoring alerts to demonstrate AI-powered incident analysis</p>
+        <div class="conn-badge wait" id="connBadge">
+            <span class="dot"></span>
+            <span id="connText">Checking connection...</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="tabs">
+            <button class="tab active" id="tabManual" onclick="setMode('manual')">Send Alert</button>
+            <button class="tab" id="tabMonitor" onclick="setMode('monitor')">Live Monitoring</button>
+        </div>
+
+        <!-- Manual mode -->
+        <div id="manualMode">
+            <h2>Select an alert to simulate</h2>
+
+            <div class="alert-option selected" onclick="selectAlert(this, 'disk')" id="opt-disk">
+                <div class="icon icon-critical">&#9888;</div>
+                <div>
+                    <div class="label">Disk Space Critical - NW-BKP01</div>
+                    <div class="desc">Zabbix detected 92% disk usage on D:\ partition</div>
+                </div>
+            </div>
+
+            <div class="alert-option" onclick="selectAlert(this, 'cpu')" id="opt-cpu">
+                <div class="icon icon-warning">&#9888;</div>
+                <div>
+                    <div class="label">CPU Sustained High - NW-WEB01</div>
+                    <div class="desc">Zabbix reports 95% CPU for 15+ minutes</div>
+                </div>
+            </div>
+
+            <div class="alert-option" onclick="selectAlert(this, 'cert')" id="opt-cert">
+                <div class="icon icon-info">&#128274;</div>
+                <div>
+                    <div class="label">SSL Certificate Expiring - Internal Portal</div>
+                    <div class="desc">Certificate expires in 12 days on internal web portal</div>
+                </div>
+            </div>
+
+            <div class="alert-option" onclick="selectAlert(this, 'vpn')" id="opt-vpn">
+                <div class="icon icon-critical">&#128274;</div>
+                <div>
+                    <div class="label">VPN Tunnel Drops - Remote Users</div>
+                    <div class="desc">FortiClient disconnections affecting 6 remote users</div>
+                </div>
+            </div>
+
+            <div class="alert-option" onclick="selectAlert(this, 'backup')" id="opt-backup">
+                <div class="icon icon-critical">&#9888;</div>
+                <div>
+                    <div class="label">Backup Job Failed - NW-SQL01</div>
+                    <div class="desc">Veeam nightly backup failed — RPO exceeded, last good backup 26hrs ago</div>
+                </div>
+            </div>
+
+            <div class="alert-option" onclick="selectAlert(this, 'auth')" id="opt-auth">
+                <div class="icon icon-warning">&#128274;</div>
+                <div>
+                    <div class="label">Account Lockout Storm - NW-DC01</div>
+                    <div class="desc">23 lockouts in 8 minutes from single workstation</div>
+                </div>
+            </div>
+
+            <div class="alert-option" onclick="selectAlert(this, 'memory')" id="opt-memory">
+                <div class="icon icon-warning">&#9888;</div>
+                <div>
+                    <div class="label">Memory Usage Critical - NW-SQL01</div>
+                    <div class="desc">94% memory, trending up 2%/day for a week — ERP users impacted</div>
+                </div>
+            </div>
+
+            <div class="alert-option" onclick="selectAlert(this, 'switch')" id="opt-switch">
+                <div class="icon icon-warning">&#9888;</div>
+                <div>
+                    <div class="label">Switch Port Flapping - Warehouse</div>
+                    <div class="desc">Cisco MS225 port 23 flapped 47 times — shipping workstation down</div>
+                </div>
+            </div>
+
+            <button class="btn btn-send" id="sendBtn" onclick="sendManualAlert()">
+                Send Alert
+            </button>
+        </div>
+
+        <!-- Live Monitoring mode -->
+        <div id="monitorMode" style="display:none;">
+            <h2>Live Monitoring Simulation</h2>
+            <div class="monitor-info" id="monitorInfo">
+                Arm the simulator and a random alert will fire after a short
+                delay, creating a new analysis chat in Open WebUI -- just
+                like a real Zabbix-to-AI integration would in production.
+            </div>
+
+            <div class="monitor-active" id="monitorActive">
+                <span class="pulse-dot" id="pulseDot"></span>
+                <span class="monitor-label" id="monitorLabel">Monitoring Active</span>
+                <div class="monitor-sub" id="monitorSub">Waiting for incoming alert...</div>
+            </div>
+
+            <button class="btn btn-monitor" id="monitorBtn" onclick="toggleMonitor()">
+                Arm Simulator
+            </button>
+        </div>
+
+        <div class="result" id="resultBox"></div>
+    </div>
+
+    <div class="footer">
+        <a href="http://localhost:3000" target="_blank">Open WebUI</a>
+        &nbsp;|&nbsp;
+        <a href="http://localhost:5678" target="_blank">n8n Workflows</a>
+    </div>
+
+<script>
+// ====================================================
+//  Configuration
+// ====================================================
+const OWUI = 'http://localhost:3000';
+const CREDS = { email: 'admin@aiops.local', password: 'demo2026!' };
+
+let token = null;
+let knowledgeId = null;
+let selectedAlert = 'disk';
+let monitoring = false;
+let monitorTimer = null;
+
+// ====================================================
+//  Alert Definitions
+// ====================================================
+const alerts = {
+    disk: {
+        title: 'Disk Space Critical - NW-BKP01',
+        severity: 'Critical',
+        device: 'NW-BKP01',
+        ip: '192.0.2.50',
+        sensor: 'Disk Free Space D:\\',
+        status: 'Down',
+        prev: 'Up',
+        duration: '12 minutes',
+        message: 'Disk usage at 92% on D:\\ partition (threshold: 90%)'
+    },
+    cpu: {
+        title: 'CPU Sustained High - NW-WEB01',
+        severity: 'Warning',
+        device: 'NW-WEB01',
+        ip: '192.0.2.20',
+        sensor: 'CPU Load',
+        status: 'Warning',
+        prev: 'Up',
+        duration: '15 minutes',
+        message: 'CPU usage sustained at 95% for 15 minutes on NW-WEB01'
+    },
+    cert: {
+        title: 'SSL Certificate Expiring - WEB-PORTAL',
+        severity: 'Warning',
+        device: 'WEB-PORTAL',
+        ip: '192.0.2.30',
+        sensor: 'SSL Certificate',
+        status: 'Warning',
+        prev: 'Up',
+        duration: '12 days remaining',
+        message: 'SSL certificate on internal web portal expires in 12 days'
+    },
+    // --- New scenarios (v2) ---
+    vpn: {
+        title: 'VPN Tunnel Drops - Remote Users',
+        severity: 'Critical',
+        device: 'NW-FW01',
+        ip: '192.0.2.43',
+        sensor: 'SSL VPN Sessions',
+        status: 'Down',
+        prev: 'Up',
+        duration: '25 minutes',
+        message: 'Multiple remote users reporting FortiClient VPN disconnections every 15-20 minutes. 6 of 14 active sessions showing repeated disconnect/reconnect events.'
+    },
+    backup: {
+        title: 'Backup Job Failed - NW-SQL01',
+        severity: 'Critical',
+        device: 'NW-BKP01',
+        ip: '192.0.2.12',
+        sensor: 'Veeam Backup Job Status',
+        status: 'Down',
+        prev: 'Up',
+        duration: '4 hours',
+        message: 'Nightly backup job for NW-SQL01 failed: VSS writer timeout after 4 hours. Last successful backup: 26 hours ago. RPO target: 24 hours — currently exceeded.'
+    },
+    auth: {
+        title: 'Account Lockout Storm - NW-DC01',
+        severity: 'Warning',
+        device: 'DC-SRV-01',
+        ip: '192.0.2.47',
+        sensor: 'Security Event Log',
+        status: 'Warning',
+        prev: 'Up',
+        duration: '8 minutes',
+        message: '23 account lockout events in 8 minutes across 4 user accounts. Source IP: 192.0.2.112 (ACCT-WS-PC12). Event IDs 4740 and 4625 flooding the security log.'
+    },
+    memory: {
+        title: 'Memory Usage Critical - NW-SQL01',
+        severity: 'Warning',
+        device: 'NW-SQL01',
+        ip: '192.0.2.237',
+        sensor: 'Memory Usage',
+        status: 'Warning',
+        prev: 'Up',
+        duration: '7 days trending',
+        message: 'Memory usage at 94% (30.1GB/32GB), increasing ~2% per day for past week. SQL Server buffer pool consuming 27.8GB. Performance degradation reported by ERP users.'
+    },
+    switch: {
+        title: 'Switch Port Flapping - Warehouse',
+        severity: 'Warning',
+        device: 'NW-SW-WH01',
+        ip: '192.0.2.132',
+        sensor: 'Port Status',
+        status: 'Warning',
+        prev: 'Up',
+        duration: '2 hours',
+        message: 'Port 23 on Cisco MS225-48 (NW-SW-WH01) has flapped 47 times in 24 hours. Connected device: shipping workstation. Shipping team reporting intermittent connectivity.'
+    }
+};
+
+// ====================================================
+//  Build alert prompt (triggers RAG against knowledge base)
+// ====================================================
+function buildPrompt(type) {
+    const a = alerts[type];
+    const now = new Date();
+    const ts = now.toISOString().replace('T', ' ').split('.')[0] + ' UTC';
+    return [
+        '<alert_data>',
+        '  <source>Zabbix</source>',
+        '  <severity>' + a.severity + '</severity>',
+        '  <device>' + a.device + '</device>',
+        '  <ip>' + a.ip + '</ip>',
+        '  <sensor>' + a.sensor + '</sensor>',
+        '  <status>' + a.status + ' (was: ' + a.prev + ')</status>',
+        '  <duration>' + a.duration + '</duration>',
+        '  <timestamp>' + ts + '</timestamp>',
+        '  <message>' + a.message + '</message>',
+        '</alert_data>',
+        '',
+        'Analyze this alert using the incident analysis format. Search the knowledge base for related tickets, applicable runbooks, and system documentation. Provide your full structured analysis.'
+    ].join('\n');
+}
+
+// ====================================================
+//  API helpers
+// ====================================================
+async function apiPost(path, body, useToken) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (useToken && token) headers['Authorization'] = 'Bearer ' + token;
+    const res = await fetch(OWUI + path, {
+        method: 'POST', headers, body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        throw new Error(res.status + ' ' + (text.slice(0, 200) || res.statusText));
+    }
+    return res;
+}
+
+async function apiGet(path) {
+    const res = await fetch(OWUI + path, {
+        headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if (!res.ok) throw new Error(res.status + ' ' + res.statusText);
+    return res.json();
+}
+
+// ====================================================
+//  Step 0: Authenticate
+// ====================================================
+async function authenticate() {
+    if (token) return;
+    const res = await apiPost('/api/v1/auths/signin', CREDS, false);
+    const data = await res.json();
+    token = data.token;
+    if (!token) throw new Error('No token in signin response');
+}
+
+// ====================================================
+//  Step 0b: Get knowledge collection ID (for RAG)
+// ====================================================
+async function getKnowledgeId() {
+    if (knowledgeId) return knowledgeId;
+    const collections = await apiGet('/api/v1/knowledge/');
+    const match = (Array.isArray(collections) ? collections : [])
+        .find(k => (k.name || '').toLowerCase().includes('it operations'));
+    if (match) {
+        knowledgeId = match.id;
+    }
+    return knowledgeId;
+}
+
+// ====================================================
+//  Core: Create alert chat with AI analysis
+// ====================================================
+async function fireAlert(alertType, stepCallback) {
+    const a = alerts[alertType];
+    const content = buildPrompt(alertType);
+    const userMsgId = crypto.randomUUID();
+    const asstMsgId = crypto.randomUUID();
+    const sessionId = crypto.randomUUID();
+    const ts = Date.now();
+
+    // Step 1: Authenticate
+    stepCallback('auth', 'active');
+    await authenticate();
+    stepCallback('auth', 'done');
+
+    // Step 2: Get knowledge collection for RAG
+    stepCallback('knowledge', 'active');
+    const kId = await getKnowledgeId();
+    if (!kId) {
+        console.warn('Knowledge collection not found -- RAG will be disabled');
+    }
+    stepCallback('knowledge', 'done');
+
+    // Step 3: Create chat with user message
+    stepCallback('chat', 'active');
+    const chatPayload = {
+        chat: {
+            title: a.title,
+            models: ['it-ops-brain'],
+            messages: [
+                {
+                    id: userMsgId,
+                    role: 'user',
+                    content: content,
+                    timestamp: ts,
+                    models: ['it-ops-brain']
+                }
+            ],
+            history: {
+                current_id: userMsgId,
+                messages: {
+                    [userMsgId]: {
+                        id: userMsgId,
+                        role: 'user',
+                        content: content,
+                        timestamp: ts,
+                        models: ['it-ops-brain'],
+                        parentId: null,
+                        childrenIds: []
+                    }
+                }
+            }
+        }
+    };
+    const chatRes = await apiPost('/api/v1/chats/new', chatPayload, true);
+    const chatData = await chatRes.json();
+    const chatId = chatData.id || chatData.chat?.id;
+    if (!chatId) throw new Error('No chat ID returned');
+    stepCallback('chat', 'done');
+
+    // Step 4: Update chat with assistant placeholder
+    stepCallback('placeholder', 'active');
+    const updatePayload = {
+        chat: {
+            title: a.title,
+            models: ['it-ops-brain'],
+            messages: [
+                {
+                    id: userMsgId,
+                    role: 'user',
+                    content: content,
+                    timestamp: ts,
+                    models: ['it-ops-brain']
+                },
+                {
+                    id: asstMsgId,
+                    role: 'assistant',
+                    content: '',
+                    parentId: userMsgId,
+                    modelName: 'it-ops-brain',
+                    modelIdx: 0,
+                    timestamp: ts + 1
+                }
+            ],
+            history: {
+                current_id: asstMsgId,
+                messages: {
+                    [userMsgId]: {
+                        id: userMsgId,
+                        role: 'user',
+                        content: content,
+                        timestamp: ts,
+                        models: ['it-ops-brain'],
+                        parentId: null,
+                        childrenIds: [asstMsgId]
+                    },
+                    [asstMsgId]: {
+                        id: asstMsgId,
+                        role: 'assistant',
+                        content: '',
+                        parentId: userMsgId,
+                        childrenIds: [],
+                        modelName: 'it-ops-brain',
+                        modelIdx: 0,
+                        timestamp: ts + 1
+                    }
+                }
+            }
+        }
+    };
+    await apiPost('/api/v1/chats/' + chatId, updatePayload, true);
+    stepCallback('placeholder', 'done');
+
+    // Step 5: Trigger AI completion (with RAG if knowledge found)
+    stepCallback('analyze', 'active');
+    const completionBody = {
+        chat_id: chatId,
+        id: asstMsgId,
+        model: 'it-ops-brain',
+        stream: true,
+        messages: [
+            { role: 'user', content: content }
+        ],
+        background_tasks: {
+            title_generation: false,
+            tags_generation: false
+        },
+        features: {
+            web_search: false,
+            image_generation: false
+        },
+        session_id: sessionId
+    };
+    // Attach knowledge collection for RAG if available
+    if (kId) {
+        completionBody.files = [
+            { id: kId, type: 'collection', status: 'processed' }
+        ];
+    }
+
+    const compRes = await fetch(OWUI + '/api/chat/completions', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify(completionBody)
+    });
+    if (!compRes.ok) {
+        const errText = await compRes.text().catch(() => '');
+        throw new Error('Completion failed: ' + compRes.status + ' ' + errText.slice(0, 200));
+    }
+
+    // Consume the stream to let the response generate fully
+    try {
+        const reader = compRes.body.getReader();
+        while (true) {
+            const { done } = await reader.read();
+            if (done) break;
+        }
+    } catch (streamErr) {
+        // Stream may error but the response could still be stored server-side
+        console.warn('Stream read error (response may still be saved):', streamErr);
+    }
+    stepCallback('analyze', 'done');
+
+    // Step 6: Mark completion as finished
+    stepCallback('complete', 'active');
+    try {
+        await apiPost('/api/chat/completed', {
+            chat_id: chatId,
+            id: asstMsgId,
+            model: 'it-ops-brain',
+            session_id: sessionId
+        }, true);
+    } catch (e) {
+        // Non-fatal -- chat may still be viewable
+        console.warn('chat/completed call failed (non-fatal):', e);
+    }
+    stepCallback('complete', 'done');
+
+    return { chatId, chatUrl: OWUI + '/c/' + chatId, alert: a };
+}
+
+// ====================================================
+//  UI: Connection check
+// ====================================================
+async function checkConnection() {
+    const badge = document.getElementById('connBadge');
+    const text = document.getElementById('connText');
+    try {
+        const res = await fetch(OWUI + '/api/v1/auths/signin', { method: 'GET' });
+        badge.className = 'conn-badge ok';
+        text.textContent = 'Connected to Open WebUI';
+    } catch {
+        // fetch throws on network error -- try the base URL
+        // with no-cors as a last resort (opaque response = server is up)
+        try {
+            await fetch(OWUI, { mode: 'no-cors' });
+            badge.className = 'conn-badge ok';
+            text.textContent = 'Connected to Open WebUI';
+        } catch {
+            badge.className = 'conn-badge err';
+            text.textContent = 'Cannot reach Open WebUI -- is Docker running?';
+        }
+    }
+}
+
+// ====================================================
+//  UI: Mode switching
+// ====================================================
+function setMode(mode) {
+    document.getElementById('tabManual').classList.toggle('active', mode === 'manual');
+    document.getElementById('tabMonitor').classList.toggle('active', mode === 'monitor');
+    document.getElementById('manualMode').style.display = mode === 'manual' ? '' : 'none';
+    document.getElementById('monitorMode').style.display = mode === 'monitor' ? '' : 'none';
+    hideResult();
+    if (mode === 'manual' && monitoring) toggleMonitor();
+}
+
+function selectAlert(el, type) {
+    document.querySelectorAll('.alert-option').forEach(o => o.classList.remove('selected'));
+    el.classList.add('selected');
+    selectedAlert = type;
+}
+
+function hideResult() {
+    const r = document.getElementById('resultBox');
+    r.className = 'result';
+    r.style.display = 'none';
+}
+
+// ====================================================
+//  UI: Progress step renderer
+// ====================================================
+function renderSteps(container, steps) {
+    const icons = { done: '[OK]', active: '[..]', fail: '[!!]', pending: '[  ]' };
+    container.innerHTML = '<div class="steps">' +
+        steps.map(s =>
+            '<div class="step ' + s.state + '">' + icons[s.state] + ' ' + s.label + '</div>'
+        ).join('') + '</div>';
+}
+
+// ====================================================
+//  UI: Send alert (manual mode)
+// ====================================================
+async function sendManualAlert() {
+    const btn = document.getElementById('sendBtn');
+    const result = document.getElementById('resultBox');
+    btn.disabled = true;
+    btn.textContent = 'Working...';
+
+    const steps = [
+        { key: 'auth', label: 'Authenticating', state: 'pending' },
+        { key: 'knowledge', label: 'Loading knowledge base', state: 'pending' },
+        { key: 'chat', label: 'Creating alert chat', state: 'pending' },
+        { key: 'placeholder', label: 'Preparing analysis', state: 'pending' },
+        { key: 'analyze', label: 'AI analyzing alert (this may take 15-30s)', state: 'pending' },
+        { key: 'complete', label: 'Finalizing', state: 'pending' }
+    ];
+
+    result.className = 'result working';
+    result.style.display = 'block';
+    result.innerHTML = '<strong>Processing alert...</strong>';
+    renderSteps(result, steps);
+
+    function onStep(key, state) {
+        const s = steps.find(x => x.key === key);
+        if (s) s.state = state;
+        const header = '<strong>Processing alert...</strong><br>';
+        result.innerHTML = header;
+        renderSteps(result, steps);
+    }
+
+    try {
+        const { chatUrl, alert } = await fireAlert(selectedAlert, onStep);
+        const noRag = !knowledgeId;
+        result.className = 'result success';
+        result.innerHTML =
+            '<strong>Alert analyzed: ' + escHtml(alert.title) + '</strong><br><br>' +
+            'The AI has analyzed this alert' +
+            (noRag ? ' (without knowledge base -- RAG was unavailable).' : ' using the IT operations knowledge base.') +
+            ' A new chat has been created with the full incident analysis, ' +
+            'including root cause, risk assessment, and remediation steps.<br>' +
+            '<a class="view-link" href="' + escHtml(chatUrl) + '" target="_blank">' +
+            'View Alert Analysis</a>';
+    } catch (err) {
+        result.className = 'result error';
+        result.innerHTML =
+            '<strong>Alert simulation failed</strong><br><br>' +
+            'Make sure the Docker stack is running and Open WebUI is ' +
+            'accessible at <a href="' + OWUI + '" target="_blank" style="color:#991B1B">localhost:3000</a>.<br><br>' +
+            '<strong>Error:</strong> ' + escHtml(err.message);
+    }
+
+    btn.disabled = false;
+    btn.textContent = 'Send Alert';
+}
+
+// ====================================================
+//  UI: Live monitoring mode
+// ====================================================
+function toggleMonitor() {
+    const btn = document.getElementById('monitorBtn');
+    const info = document.getElementById('monitorInfo');
+    const active = document.getElementById('monitorActive');
+    const result = document.getElementById('resultBox');
+
+    if (monitoring) {
+        // Disarm
+        monitoring = false;
+        clearTimeout(monitorTimer);
+        btn.textContent = 'Arm Simulator';
+        btn.classList.remove('armed');
+        info.style.display = '';
+        active.classList.remove('show');
+        return;
+    }
+
+    // Arm
+    monitoring = true;
+    btn.textContent = 'Disarm';
+    btn.classList.add('armed');
+    info.style.display = 'none';
+    active.classList.add('show');
+    hideResult();
+
+    document.getElementById('pulseDot').className = 'pulse-dot';
+    document.getElementById('monitorLabel').textContent = 'Monitoring Active';
+    document.getElementById('monitorLabel').style.color = '#065F46';
+    document.getElementById('monitorSub').textContent = 'Waiting for incoming alert...';
+
+    // Random delay: 8-20 seconds (good pacing for live demo)
+    const delay = 8000 + Math.random() * 12000;
+    const types = ['disk', 'cpu', 'cert', 'vpn', 'backup', 'auth', 'memory', 'switch'];
+    const pick = types[Math.floor(Math.random() * types.length)];
+
+    monitorTimer = setTimeout(async () => {
+        if (!monitoring) return;
+
+        // Alert detected
+        const a = alerts[pick];
+        document.getElementById('pulseDot').className = 'pulse-dot alert';
+        document.getElementById('monitorLabel').textContent = 'ALERT DETECTED';
+        document.getElementById('monitorLabel').style.color = '#991B1B';
+        document.getElementById('monitorSub').textContent = a.title;
+
+        const steps = [
+            { key: 'auth', label: 'Authenticating', state: 'pending' },
+            { key: 'knowledge', label: 'Loading knowledge base', state: 'pending' },
+            { key: 'chat', label: 'Creating alert chat', state: 'pending' },
+            { key: 'placeholder', label: 'Preparing analysis', state: 'pending' },
+            { key: 'analyze', label: 'AI analyzing alert...', state: 'pending' },
+            { key: 'complete', label: 'Finalizing', state: 'pending' }
+        ];
+
+        result.className = 'result working';
+        result.style.display = 'block';
+        result.innerHTML = '<strong>Alert received -- generating analysis...</strong>';
+        renderSteps(result, steps);
+
+        function onStep(key, state) {
+            const s = steps.find(x => x.key === key);
+            if (s) s.state = state;
+            const header = '<strong>Alert received -- generating analysis...</strong><br>';
+            result.innerHTML = header;
+            renderSteps(result, steps);
+        }
+
+        try {
+            const { chatUrl, alert } = await fireAlert(pick, onStep);
+            const noRag = !knowledgeId;
+            result.className = 'result success';
+            result.innerHTML =
+                '<strong>Alert analyzed: ' + escHtml(alert.title) + '</strong><br><br>' +
+                'The AI has completed its analysis' +
+                (noRag ? ' (without knowledge base).' : ' using the IT operations knowledge base.') + '<br>' +
+                '<a class="view-link" href="' + escHtml(chatUrl) + '" target="_blank">' +
+                'View Alert Analysis</a>';
+        } catch (err) {
+            result.className = 'result error';
+            result.innerHTML =
+                '<strong>Alert simulation failed</strong><br><br>' +
+                escHtml(err.message);
+        }
+
+        monitoring = false;
+        btn.textContent = 'Arm Simulator';
+        btn.classList.remove('armed');
+    }, delay);
+}
+
+// ====================================================
+//  Utility
+// ====================================================
+function escHtml(s) {
+    const d = document.createElement('div');
+    d.appendChild(document.createTextNode(s));
+    return d.innerHTML;
+}
+
+// ====================================================
+//  Init
+// ====================================================
+checkConnection();
+</script>
+</body>
+</html>

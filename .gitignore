@@ -1,0 +1,69 @@
+# ============================================
+# AI Ops Brain MVP — .gitignore
+# SECURITY: Never commit secrets or API keys
+# ============================================
+
+# --- Secrets & Credentials (CRITICAL) ---
+.env
+*.key
+*.pem
+*.p12
+*.pfx
+credentials.*
+secrets.*
+
+# Keep the example template (no real values)
+!.env.example
+
+# --- Runtime Data & Logs ---
+engine/logs/
+engine/n8n-data/
+
+# --- Large Binary Artifacts ---
+# owui-seed.tar is a generated artifact (175MB+)
+# Regenerate with: docker exec ... export commands
+engine/owui-seed.tar
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+ENV/
+*.egg-info/
+dist/
+build/
+
+# --- Node.js ---
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# --- Docker ---
+# Don't commit Docker volume data
+docker-volumes/
+
+# --- IDE & OS ---
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# --- Quality Gate Outputs (future) ---
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# --- Cline (future) ---
+# Memory bank is committed (project context for Cline)
+# .clineignore is committed (tells Cline what to skip)
