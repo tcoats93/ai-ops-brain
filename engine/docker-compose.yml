@@ -172,7 +172,7 @@ services:
           cpus: '1.0'
 
   qdrant:
-    image: qdrant/qdrant:v1.17.1
+    image: qdrant/qdrant:v1.20.4
     pull_policy: if_not_present
     container_name: ai-ops-qdrant
     ports:
