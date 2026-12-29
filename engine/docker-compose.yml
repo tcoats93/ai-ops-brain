@@ -5,7 +5,7 @@
 
 services:
   open-webui:
-    image: ghcr.io/open-webui/open-webui:v0.8.12
+    image: ghcr.io/open-webui/open-webui:v0.14.3
     pull_policy: if_not_present
     container_name: ai-ops-open-webui
     ports:
